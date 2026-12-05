@@ -1,7 +1,7 @@
-// nagare: the canvas. Node types come from api/nodes (your functions);
+// kenryu: the canvas. Node types come from api/nodes (your functions);
 // runs go to api/run, which answers with a status and preview per node.
 // Addresses are relative so the same page works on its own (at /) and inside
-// kenkyu, which serves it at /nagare/.
+// kenkyu, which serves it at /kenryu/.
 "use strict";
 
 const $ = (s) => document.querySelector(s);
@@ -16,7 +16,7 @@ const FLOW_URL = FLOW && `/flows/${FLOW}/graph`;
 const tell = (msg) => { if (FLOW && window.parent !== window) window.parent.postMessage({ ...msg, flow: +FLOW }, location.origin); };
 const TYPE_COLOURS = { DataFrame: "#e0a33a", Series: "#d07a45", Figure: "#5b9bd5", ndarray: "#9a7fd6", AnnData: "#4fb07b", str: "#b0b0b0", "*": "#8c8c8c" };
 const STATUS_COLOURS = { ok: "#5fb36b", error: "#e05a4f", waiting: "#c9a640" };
-const STORE = FLOW ? `nagare.flow.${FLOW}` : "nagare.graph";
+const STORE = FLOW ? `kenryu.flow.${FLOW}` : "kenryu.graph";
 
 let specs = {}; // spec id -> spec
 let specsSig = "";
@@ -140,7 +140,7 @@ function plainGraph() {
 function tellSelection() {
   const n = selected;
   const r = n && results[n.id];
-  tell({ type: "nagare:select", node: n ? String(n.id) : null, title: n ? n.title : "",
+  tell({ type: "kenryu:select", node: n ? String(n.id) : null, title: n ? n.title : "",
     figure: !!(r && r.status === "ok" && r.preview && r.preview.kind === "image") });
 }
 
@@ -267,7 +267,7 @@ async function saveFlow() {
     try {
       const res = await fetch(FLOW_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body });
       if (!res.ok) throw new Error((await res.text()).trim() || res.status);
-      tell({ type: "nagare:saved", ...(await res.json()) });
+      tell({ type: "kenryu:saved", ...(await res.json()) });
     } catch (e) {
       $("#status").textContent = "not saved to kenkyu: " + e.message;
     }
@@ -302,7 +302,7 @@ window.addEventListener("message", async (e) => {
   if (e.data.type === "kenkyu:select") focusNode(e.data.node);
   if (e.data.type === "kenkyu:flush") {
     if (flowTimer) await saveFlow(); else if (flowSaving) await flowSaving;
-    tell({ type: "nagare:flushed", id: e.data.id });
+    tell({ type: "kenryu:flushed", id: e.data.id });
   }
 });
 
@@ -466,7 +466,8 @@ window.addEventListener("focus", async () => {
     return;
   }
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (_) { saved = null; }
+  // Before 0.3 the canvas was saved under "nagare." keys: pick those up once.
+  try { saved = JSON.parse(localStorage.getItem(STORE) || localStorage.getItem(STORE.replace(/^kenryu\./, "nagare.")) || "null"); } catch (_) { saved = null; }
   if (saved && saved.nodes && saved.nodes.length) load(saved);
   else if (specs["rnaseq.simulate_counts"]) buildDemo();
   listGraphs();

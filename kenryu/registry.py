@@ -32,7 +32,7 @@ def node(fn: Callable | None = None, *, title: str | None = None, outputs: list[
     """Optional decorator: extra details for a node."""
 
     def wrap(f: Callable) -> Callable:
-        f.__nagare__ = {"title": title, "outputs": outputs, "sockets": set(sockets or []), "category": category}
+        f.__kenryu__ = {"title": title, "outputs": outputs, "sockets": set(sockets or []), "category": category}
         return f
 
     return wrap(fn) if fn is not None else wrap
@@ -94,7 +94,7 @@ def _hints(fn: Callable) -> dict[str, Any]:
 
 
 def describe(fn: Callable, module: str) -> NodeType:
-    extra = getattr(fn, "__nagare__", {})
+    extra = getattr(fn, "__kenryu__", {})
     hints = _hints(fn)
     sig = inspect.signature(fn)
     inputs, params, required = [], [], set()

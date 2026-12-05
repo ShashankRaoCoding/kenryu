@@ -24,7 +24,7 @@ def local_host(hostport: str) -> bool:
     """Whether a Host header names this machine by "localhost" or an IP address.
 
     DNS rebinding (a page on evil.example pointing its own name at 127.0.0.1
-    to read nagare as if same-origin) always needs a domain name, so those
+    to read kenryu as if same-origin) always needs a domain name, so those
     requests are refused while IP addresses, LAN ones included, still work.
     """
     host = hostport.strip()
@@ -95,7 +95,7 @@ def handler(app: App):
         def allowed(self, changes: bool) -> bool:
             host = self.headers.get("Host", "")
             if not local_host(host):
-                self.send(421, "nagare only answers to localhost or an IP address", "text/plain")
+                self.send(421, "kenryu only answers to localhost or an IP address", "text/plain")
                 return False
             if changes and cross_site(self.headers, host):
                 self.json({"error": "cross-site request refused"}, 403)
@@ -111,7 +111,7 @@ def handler(app: App):
             if path == "/api/info":
                 from . import KENKYU_PROTOCOL, __version__
 
-                return self.json({"name": "nagare", "version": __version__, "kenkyu": KENKYU_PROTOCOL,
+                return self.json({"name": "kenryu", "version": __version__, "kenkyu": KENKYU_PROTOCOL,
                                   "folder": str(app.registry.folder)})
             if path == "/api/nodes":
                 return self.json(app.registry.specs())

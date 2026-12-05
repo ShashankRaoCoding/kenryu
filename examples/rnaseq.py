@@ -1,6 +1,6 @@
 """A small bulk RNA-seq workflow, as plain functions.
 
-Nothing here imports nagare: type hints are enough. Settings (int, float,
+Nothing here imports kenryu: type hints are enough. Settings (int, float,
 bool, str, Literal) become widgets; DataFrame and Figure become sockets.
 """
 

@@ -1,4 +1,4 @@
-"""python -m nagare [nodes-folder] [--port 8650]"""
+"""python -m kenryu [nodes-folder] [--port 8650]"""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ from pathlib import Path
 
 
 def _exit_when_stdin_closes() -> None:
-    """kenkyu starts nagare with a pipe on stdin and never writes to it.
+    """kenkyu starts kenryu with a pipe on stdin and never writes to it.
 
     When kenkyu stops, for any reason, the pipe closes and this read returns,
-    so nagare never outlives the app that started it.
+    so kenryu never outlives the app that started it.
     """
     try:
         while sys.stdin.buffer.read(4096):
@@ -25,7 +25,7 @@ def _exit_when_stdin_closes() -> None:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="nagare", description="A node editor for your Python functions.")
+    ap = argparse.ArgumentParser(prog="kenryu", description="A node editor for your Python functions.")
     ap.add_argument("folder", nargs="?", default=".", help="folder of .py files whose functions become nodes")
     ap.add_argument("--port", type=int, default=8650, help="0 picks any free port")
     ap.add_argument("--graphs", help="where graphs are saved (default: FOLDER/graphs)")
@@ -45,7 +45,7 @@ def main(argv=None) -> int:
 
     folder = Path(args.folder)
     if not folder.is_dir():
-        print(f"nagare: {folder} is not a folder", file=sys.stderr)
+        print(f"kenryu: {folder} is not a folder", file=sys.stderr)
         return 2
     app, httpd = serve(folder, args.port, args.graphs)
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
@@ -53,10 +53,10 @@ def main(argv=None) -> int:
         print(f"  could not load {f}: {err}", file=sys.stderr)
     if args.kenkyu:
         threading.Thread(target=_exit_when_stdin_closes, daemon=True).start()
-        print(f"nagare: ready {url}", flush=True)
+        print(f"kenryu: ready {url}", flush=True)
     else:
-        print(f"nagare: {len(app.registry.types)} nodes from {app.registry.folder}")
-        print(f"nagare: open {url}  (Ctrl-C to stop)")
+        print(f"kenryu: {len(app.registry.types)} nodes from {app.registry.folder}")
+        print(f"kenryu: open {url}  (Ctrl-C to stop)")
         if not args.no_browser:
             webbrowser.open(url)
     try:

@@ -9,8 +9,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from nagare.engine import Engine, GraphError, export_script, topo_order
-from nagare.registry import Registry
+from kenryu.engine import Engine, GraphError, export_script, topo_order
+from kenryu.registry import Registry
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -151,15 +151,15 @@ def test_kenkyu_mode_prints_its_address_and_stops_with_stdin(tmp_path):
     import urllib.request
 
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
-    proc = subprocess.Popen([sys.executable, "-m", "nagare", str(EXAMPLES), "--port", "0", "--kenkyu"],
+    proc = subprocess.Popen([sys.executable, "-m", "kenryu", str(EXAMPLES), "--port", "0", "--kenkyu"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
     try:
         line = proc.stdout.readline().strip()
-        assert line.startswith("nagare: ready http://127.0.0.1:"), line
+        assert line.startswith("kenryu: ready http://127.0.0.1:"), line
         url = line.split()[-1]
         with urllib.request.urlopen(url + "api/info", timeout=30) as r:
             info = json.load(r)
-            assert info["name"] == "nagare" and info["kenkyu"] >= 1
+            assert info["name"] == "kenryu" and info["kenkyu"] >= 1
         with urllib.request.urlopen(url + "api/nodes", timeout=30) as r:
             assert any(t["id"] == "rnaseq.pca" for t in json.load(r)["types"])
         with urllib.request.urlopen(url, timeout=30) as r:  # the page uses relative addresses
@@ -210,7 +210,7 @@ def test_server_refuses_rebinding_and_cross_site_writes(tmp_path):
     import http.client
     import threading
 
-    from nagare.server import serve
+    from kenryu.server import serve
 
     app, httpd = serve(EXAMPLES, 0, graphs=tmp_path)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -242,7 +242,7 @@ def test_server_refuses_rebinding_and_cross_site_writes(tmp_path):
         assert req("POST", "/api/graphs/a", headers={"Sec-Fetch-Site": "same-origin", "Origin": own}, body=save) == 200
         assert req("POST", "/api/graphs/b", headers={"Origin": own}, body=save) == 200
         assert req("POST", "/api/graphs/c", body=save) == 200  # curl, kenkyu's server
-        # Through kenkyu's proxy: the page is on :8406, nagare sees Host :8650.
+        # Through kenkyu's proxy: the page is on :8406, kenryu sees Host :8650.
         assert req("POST", "/api/graphs/d", headers={"Sec-Fetch-Site": "same-origin",
                                                       "Origin": "http://127.0.0.1:8406"}, body=save) == 200
 
