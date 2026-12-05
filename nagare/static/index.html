@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nagare</title>
+<link rel="stylesheet" href="vendor/litegraph.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar">
+  <strong class="brand">流 nagare</strong>
+  <span id="flow-name" class="flow-name" hidden></span>
+  <button id="run" title="Run everything (R)">Run</button>
+  <label class="live" title="Re-run whenever something changes; unchanged nodes come from the cache"><input type="checkbox" id="live" checked> Live</label>
+  <span class="sep"></span>
+  <button id="new" title="Empty canvas" data-standalone>New</button>
+  <button id="demo" title="Load the RNA-seq demo graph">Demo</button>
+  <select id="graphs" title="Open a saved graph" data-standalone><option value="">Open…</option></select>
+  <button id="save" title="Save this graph" data-standalone>Save</button>
+  <button id="export" title="Download the graph as a plain Python script">Export .py</button>
+  <span id="status" class="status"></span>
+</header>
+<div id="notice" class="notice" hidden></div>
+<main>
+  <aside class="palette">
+    <input id="filter" placeholder="Find a node…" autocomplete="off">
+    <div id="palette"></div>
+    <p class="hint">Click to add, or double-click the canvas to search. Drag from a socket to connect; sockets only join matching types.</p>
+  </aside>
+  <section class="canvas-wrap"><canvas id="canvas"></canvas></section>
+  <aside class="panel" id="panel">
+    <p class="muted">Select a node to see its output.</p>
+  </aside>
+</main>
+<script src="vendor/litegraph.core.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
