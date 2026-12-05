@@ -1,4 +1,4 @@
-# kenryu 流
+# kenryu 研流
 
 A prototype node editor for Python functions, in the spirit of Blender's node editor. Write ordinary type-hinted functions; each one becomes a node you wire up in the browser, run with caching, preview and export as a plain script.
 
