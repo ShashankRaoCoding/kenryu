@@ -3,8 +3,16 @@
 A prototype node editor for Python functions, in the spirit of Blender's node editor. Write ordinary type-hinted functions; each one becomes a node you wire up in the browser, run with caching, preview and export as a plain script.
 
 ```sh
-pip install pandas numpy scipy matplotlib   # for the demo nodes only
-python -m nagare examples                   # opens http://127.0.0.1:8650/
+pip install git+https://github.com/ShashankRaoCoding/kenryu
+nagare path/to/your/nodes                   # opens http://127.0.0.1:8650/
+```
+
+To try the demo, clone the repo and install with the demo extras (pandas, numpy, scipy, matplotlib):
+
+```sh
+git clone https://github.com/ShashankRaoCoding/kenryu && cd kenryu
+pip install ".[demo]"
+nagare examples
 ```
 
 The RNA-seq demo loads on first start: simulate counts → filter → CPM → PCA and differential expression → plots.
@@ -31,20 +39,22 @@ No nagare import is needed. `from nagare import node` gives an optional decorato
 
 ## How it behaves
 
-- **Live**: change a setting or a connection and the graph re-runs. Each node is cached by its function's source, its settings and its inputs, so only what changed (and what's downstream) runs again. Edit a function in your editor and switch back: it re-runs that node.
+- **Live**: change a setting or a connection and the graph re-runs. Each node is cached by its code, its settings and its inputs, so only what changed (and what's downstream) runs again. Its code means its whole file plus any other file of the folder that file imports, so editing a helper function re-runs the nodes that use it. Edit a function in your editor and switch back: it re-runs the nodes from that file.
 - **Previews**: tables, figures and text show in the side panel; figures also show inside the node. Errors show the traceback from your function, and downstream nodes wait.
 - **Save / Open** keep graphs in `FOLDER/graphs/`; the canvas also survives a page reload.
 - **Export .py** writes the graph as a plain Python script that runs without nagare.
 
 ## Inside kenkyu
 
-[kenkyu](https://github.com/ShashankRaoCoding/kenkyu) uses an installed nagare for its **Flows**: install this package (`pip install .`) where kenkyu runs. kenkyu starts it as `nagare FOLDER --port 8650 --kenkyu` (no browser, the address printed once ready, and an exit when kenkyu closes its stdin), or uses a nagare already running on 8650, and serves the canvas at `/nagare/?flow=ID`. `GET /api/info` tells kenkyu it is talking to a nagare that speaks its protocol. In that mode the canvas loads and saves the flow in kenkyu's library instead of local storage and `graphs/`, and tells kenkyu which node is selected so its figure can go into a document. Runs return each node's cache `key`, which kenkyu stores with a figure to notice when the code behind it changes, and take a `dpi` for figures. The page uses relative addresses, so it works the same at `/` and under `/nagare/`.
+[kenkyu](https://github.com/ShashankRaoCoding/kenkyu) uses an installed nagare for its **Flows**: install this package (`pip install git+https://github.com/ShashankRaoCoding/kenryu`) where kenkyu runs. kenkyu starts it as `nagare FOLDER --port 8650 --kenkyu` (no browser, the address printed once ready, and an exit when kenkyu closes its stdin), or uses a nagare already running on 8650, and serves the canvas at `/nagare/?flow=ID`. `GET /api/info` tells kenkyu it is talking to a nagare that speaks its protocol. In that mode the canvas loads and saves the flow in kenkyu's library instead of local storage and `graphs/`, and tells kenkyu which node is selected so its figure can go into a document. Runs return each node's cache `key`, which kenkyu stores with a figure to notice when the code behind it changes, and take a `dpi` for figures. The page uses relative addresses, so it works the same at `/` and under `/nagare/`.
 
 ## Prototype limits
 
 - One process and an in-memory cache: restarting loses cached results.
 - Nodes get their inputs by reference: a function that changes its input in place also changes the cached copy. Return new objects.
 - New settings or sockets on a function need a page reload (a banner offers it); changed function bodies don't.
+- The cache knows about the files in your nodes folder, not installed packages: after upgrading a library your nodes use, restart nagare to clear it.
+- The server only answers to `localhost` or an IP address, and refuses requests that change things when the browser says they came from another site, so other web pages can't run your nodes.
 - No per-sample "for each" yet, no environments per node, no concurrency.
 
 `static/vendor/` holds [LiteGraph.js](https://github.com/jagenjo/litegraph.js) 0.7.18 (MIT).

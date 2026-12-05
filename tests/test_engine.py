@@ -170,3 +170,89 @@ def test_kenkyu_mode_prints_its_address_and_stops_with_stdin(tmp_path):
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def _touch_later(f):
+    import os
+
+    os.utime(f, (time.time() + 5, time.time() + 5))  # a newer mtime without sleeping
+
+
+def test_editing_a_helper_invalidates_the_cache(tmp_path):
+    f = tmp_path / "mine.py"
+    f.write_text("def _helper(x):\n    return x + 1\n\ndef a(n: int = 1) -> int:\n    return _helper(n)\n")
+    eng = Engine(Registry(tmp_path))
+    g = {"nodes": [{"id": "1", "type": "mine.a", "params": {"n": 5}}], "links": []}
+    assert eng.run(g)["1"]["summary"] == "6"
+    f.write_text(f.read_text().replace("x + 1", "x + 100"))
+    _touch_later(f)
+    res = eng.run(g)["1"]
+    assert res["cached"] is False and res["summary"] == "105"
+
+
+def test_editing_an_imported_file_invalidates_the_cache(tmp_path):
+    helpers = tmp_path / "helpers.py"
+    helpers.write_text("def _scale(x):\n    return x * 2\n")
+    (tmp_path / "nodes.py").write_text("from helpers import _scale\n\ndef a(n: int = 1) -> int:\n    return _scale(n)\n")
+    (tmp_path / "other.py").write_text("def b(n: int = 1) -> int:\n    return n\n")
+    eng = Engine(Registry(tmp_path))
+    g = {"nodes": [{"id": "1", "type": "nodes.a", "params": {"n": 5}},
+                   {"id": "2", "type": "other.b", "params": {"n": 5}}], "links": []}
+    assert eng.run(g)["1"]["summary"] == "10"
+    helpers.write_text("def _scale(x):\n    return x * 3\n")
+    _touch_later(helpers)
+    res = eng.run(g)
+    assert res["1"]["cached"] is False and res["1"]["summary"] == "15"  # fresh helpers, not the old module
+    assert res["2"]["cached"] is True  # files that don't import helpers keep their cache
+
+
+def test_server_refuses_rebinding_and_cross_site_writes(tmp_path):
+    import http.client
+    import threading
+
+    from nagare.server import serve
+
+    app, httpd = serve(EXAMPLES, 0, graphs=tmp_path)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    port = httpd.server_address[1]
+
+    def req(method, path, host=None, headers=None, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        c.putrequest(method, path, skip_host=True)
+        c.putheader("Host", host or f"127.0.0.1:{port}")
+        for k, v in (headers or {}).items():
+            c.putheader(k, v)
+        data = json.dumps(body).encode() if body is not None else b""
+        c.putheader("Content-Length", str(len(data)))
+        c.endheaders(data)
+        status = c.getresponse().status
+        c.close()
+        return status
+
+    save = {"nodes": [], "links": []}
+    try:
+        assert req("GET", "/api/info") == 200
+        assert req("GET", "/api/info", host=f"localhost:{port}") == 200
+        assert req("GET", "/api/info", host=f"[::1]:{port}") == 200
+        assert req("GET", "/api/info", host=f"192.168.1.20:{port}") == 200
+        assert req("GET", "/api/info", host=f"evil.example:{port}") == 421
+        assert req("POST", "/api/graphs/x", host=f"evil.example:{port}", body=save) == 421
+
+        own = f"http://127.0.0.1:{port}"
+        assert req("POST", "/api/graphs/a", headers={"Sec-Fetch-Site": "same-origin", "Origin": own}, body=save) == 200
+        assert req("POST", "/api/graphs/b", headers={"Origin": own}, body=save) == 200
+        assert req("POST", "/api/graphs/c", body=save) == 200  # curl, kenkyu's server
+        # Through kenkyu's proxy: the page is on :8406, nagare sees Host :8650.
+        assert req("POST", "/api/graphs/d", headers={"Sec-Fetch-Site": "same-origin",
+                                                      "Origin": "http://127.0.0.1:8406"}, body=save) == 200
+
+        for h in ({"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
+                  {"Origin": "https://evil.example"},
+                  {"Sec-Fetch-Site": "same-site", "Origin": "http://127.0.0.1:8080"},
+                  {"Origin": "null"}):
+            assert req("POST", "/api/graphs/evil", headers=h, body=save) == 403
+            assert req("POST", "/api/run", headers=h, body={"graph": save}) == 403
+        assert not (tmp_path / "evil.json").exists()
+        assert sorted(p.stem for p in tmp_path.glob("*.json")) == ["a", "b", "c", "d"]
+    finally:
+        httpd.shutdown()

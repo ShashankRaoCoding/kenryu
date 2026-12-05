@@ -7,7 +7,7 @@ wire up in the browser, run with caching, preview, and export as a script.
 from .registry import node
 
 __all__ = ["node"]
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 # The version of what kenkyu relies on: --kenkyu, cache keys and dpi in
 # runs, relative page addresses and the ?flow= canvas. kenkyu reads it from

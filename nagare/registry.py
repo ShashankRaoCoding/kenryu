@@ -142,6 +142,34 @@ def describe(fn: Callable, module: str) -> NodeType:
     )
 
 
+def _folder_imports(mod: Any, names: set[str]) -> set[str]:
+    """The other files of the nodes folder that a module uses, by name.
+
+    Catches `import other` and `from other import helper` (functions and
+    classes remember the module they were defined in).
+    """
+    used = set()
+    for value in vars(mod).values():
+        if inspect.ismodule(value):
+            m = value.__name__
+        else:
+            m = getattr(value, "__module__", None) if (inspect.isfunction(value) or inspect.isclass(value)) else None
+        if m in names and m != mod.__name__:
+            used.add(m)
+    return used
+
+
+def _closure(name: str, deps: dict[str, set[str]]) -> set[str]:
+    """A module and every folder module it depends on, directly or not."""
+    seen, stack = set(), [name]
+    while stack:
+        m = stack.pop()
+        if m not in seen:
+            seen.add(m)
+            stack.extend(deps.get(m, ()))
+    return seen
+
+
 class Registry:
     """The node types found in a folder of .py files, reloaded when a file changes."""
 
@@ -163,8 +191,18 @@ class Registry:
         self.types, self.errors = {}, {}
         if str(self.folder) not in sys.path:
             sys.path.insert(0, str(self.folder))
+        names = {p.stem for p in mtimes}
+        # Forget the old copies first, so a file that imports another file of
+        # the folder gets the new one, not what was loaded before the edit.
+        for name in names:
+            sys.modules.pop(name, None)
+
+        file_hash: dict[str, str] = {}
+        deps: dict[str, set[str]] = {}
+        loaded: list[tuple[Path, Any]] = []
         for path in mtimes:
             name = path.stem
+            file_hash[name] = hashlib.sha1(path.read_bytes()).hexdigest()
             try:
                 spec = importlib.util.spec_from_file_location(name, path)
                 mod = importlib.util.module_from_spec(spec)
@@ -173,6 +211,17 @@ class Registry:
             except Exception as e:  # show the error instead of failing the whole palette
                 self.errors[path.name] = f"{type(e).__name__}: {e}"
                 continue
+            deps[name] = _folder_imports(mod, names)
+            loaded.append((path, mod))
+
+        for path, mod in loaded:
+            name = path.stem
+            # A node's result depends on more than its own source: helpers in
+            # the same file, and other files of the folder it imports. So the
+            # cache key covers the whole file and those files. Editing one
+            # function re-runs every node from that file, which costs a little
+            # time but never shows a result from old code.
+            code = "".join(file_hash[m] for m in sorted(_closure(name, deps)))
             for fname, fn in vars(mod).items():
                 if fname.startswith("_") or not inspect.isfunction(fn) or fn.__module__ != name:
                     continue
@@ -181,6 +230,7 @@ class Registry:
                 except Exception as e:
                     self.errors[f"{path.name}:{fname}"] = str(e)
                     continue
+                nt.source_hash = hashlib.sha1((nt.source_hash + code).encode()).hexdigest()[:12]
                 self.types[nt.id] = nt
         return True
 

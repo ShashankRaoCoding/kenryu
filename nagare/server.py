@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .engine import Engine, GraphError, export_script
 from .registry import Registry
@@ -16,6 +18,49 @@ STATIC = Path(__file__).parent / "static"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
 NAME = re.compile(r"^[\w.-]{1,80}$")
+
+
+def local_host(hostport: str) -> bool:
+    """Whether a Host header names this machine by "localhost" or an IP address.
+
+    DNS rebinding (a page on evil.example pointing its own name at 127.0.0.1
+    to read nagare as if same-origin) always needs a domain name, so those
+    requests are refused while IP addresses, LAN ones included, still work.
+    """
+    host = hostport.strip()
+    if host.startswith("["):  # [::1]:8650
+        host = host[1:].split("]", 1)[0]
+    elif host.count(":") == 1:
+        host = host.split(":", 1)[0]
+    host = host.rstrip(".")
+    if host.lower() == "localhost":
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def cross_site(headers, host: str) -> bool:
+    """Whether a browser marked the request as coming from another site's page.
+
+    Any page open in the browser can POST to 127.0.0.1:8650 without a CORS
+    preflight (a form, or fetch with text/plain), which would run your node
+    functions or overwrite a saved graph. Requests without either header
+    (curl, scripts, kenkyu's own server calls) are let through: only browsers
+    carry other sites' pages. The same rules as kenkyu's server.Guard.
+    """
+    site = headers.get("Sec-Fetch-Site")
+    if site in ("same-origin", "none"):
+        return False
+    if site in ("same-site", "cross-site"):
+        return True
+    origin = headers.get("Origin")  # older browsers send no Sec-Fetch-Site
+    if not origin:
+        return False
+    netloc = urlsplit(origin).netloc  # "null" (sandboxed frames, file://) has none
+    return not netloc or netloc.lower() != host.lower()
 
 
 class App:
@@ -47,7 +92,19 @@ def handler(app: App):
             n = int(self.headers.get("Content-Length") or 0)
             return json.loads(self.rfile.read(n) or b"{}")
 
+        def allowed(self, changes: bool) -> bool:
+            host = self.headers.get("Host", "")
+            if not local_host(host):
+                self.send(421, "nagare only answers to localhost or an IP address", "text/plain")
+                return False
+            if changes and cross_site(self.headers, host):
+                self.json({"error": "cross-site request refused"}, 403)
+                return False
+            return True
+
         def do_GET(self):
+            if not self.allowed(changes=False):
+                return
             path = self.path.split("?")[0]
             if path == "/":
                 path = "/index.html"
@@ -73,6 +130,8 @@ def handler(app: App):
             self.send(200, f.read_bytes(), TYPES.get(f.suffix, "application/octet-stream"))
 
         def do_POST(self):
+            if not self.allowed(changes=True):
+                return
             path = self.path.split("?")[0]
             try:
                 data = self.body()
