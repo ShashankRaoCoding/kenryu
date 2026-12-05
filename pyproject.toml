@@ -1,5 +1,5 @@
 [project]
-name = "nagare"
+name = "kenryu"
 version = "0.2.1"
 description = "A node editor for Python functions (prototype)"
 readme = "README.md"
@@ -11,6 +11,7 @@ demo = ["pandas", "numpy", "scipy", "matplotlib"]
 
 [project.scripts]
 nagare = "nagare.__main__:main"
+kenryu = "nagare.__main__:main"
 
 [build-system]
 requires = ["setuptools>=68"]
